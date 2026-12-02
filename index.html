@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bobcat7849</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --fg: #1a1a1a;
+    --muted: #5f6368;
+    --line: #e3e3e3;
+    --link: #0b57d0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c;
+      --fg: #e7e7e8;
+      --muted: #a0a4ab;
+      --line: #2c3037;
+      --link: #8ab4f8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 3rem 1.25rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 42rem; margin: 0 auto; }
+  h1 {
+    margin: 0 0 0.5rem;
+    font-size: 1.75rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .intro { margin: 0 0 2.5rem; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  li { border-bottom: 1px solid var(--line); }
+  a {
+    display: block;
+    padding: 1rem 0;
+    color: var(--link);
+    text-decoration: none;
+  }
+  a:hover .title, a:focus .title { text-decoration: underline; }
+  .title { display: block; font-weight: 600; color: var(--fg); }
+  .desc { display: block; margin-top: 0.15rem; color: var(--muted); font-size: 0.9375rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>bobcat7849</h1>
+  <p class="intro">Offene Projekte zu Klima, Energie und Staatsfinanzen der Schweiz.</p>
+  <ul>
+    <li>
+      <a href="https://bobcat7849.github.io/klima-okr/">
+        <span class="title">Klima-OKR</span>
+        <span class="desc">OKR-Tracking: Schweiz auf dem Weg zum Netto-null-Ziel 2050</span>
+      </a>
+    </li>
+    <li>
+      <a href="https://bobcat7849.github.io/strommix-ch/">
+        <span class="title">Strommix Schweiz</span>
+        <span class="desc">Strommix Schweiz: heute und 2050, mit/ohne neue AKW, Sommer- und Wintertag</span>
+      </a>
+    </li>
+    <li>
+      <a href="https://bobcat7849.github.io/ahv-simulation/">
+        <span class="title">AHV-Simulation</span>
+        <span class="desc">Simulation der AHV-Rente</span>
+      </a>
+    </li>
+    <li>
+      <a href="https://bobcat7849.github.io/bund-finanzfluss/">
+        <span class="title">Wohin fliesst das Bundesgeld?</span>
+        <span class="desc">Staatsrechnung: Einnahmen und Ausgaben des Bundes als Sankey-Diagramm</span>
+      </a>
+    </li>
+  </ul>
+</main>
+</body>
+</html>
