@@ -5,9 +5,9 @@
  * FormLoaded/FormSubmitted-Events werden per postMessage ausgelöst. Keine
  * Assertion geht gegen die echte Tally-Form (das ist MV-001…MV-006).
  *
- * FORM_ID: feedback.js wird für die Tests als Kopie mit TEST_FORM_ID
- * ausgeliefert, weil der echte Wert bis zur Formular-Erstellung ein
- * Platzhalter ist. Der Platzhalterpfad selbst wird separat geprüft.
+ * FORM_ID: die Tests pinnen die echte Tally-Formular-ID dbYjzV. Der
+ * Platzhalterpfad (FR-008-Fallback) wird separat über eine Kopie mit
+ * TALLY_FORM_ID_PLACEHOLDER geprüft.
  *
  * Browser: Playwright startet den installierten Google Chrome (channel
  * "chrome"). Fehlt er, vorher `npx playwright install chromium` ausführen und
@@ -36,7 +36,7 @@ import { chromium } from "playwright";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const PROJECTS_ROOT = process.env.BOB_PROJECTS_ROOT || path.resolve(REPO_ROOT, "..");
 const LABEL = "Feedback und Verbesserungsvorschläge";
-const FORM_ID = "TEST_FORM_ID";
+const FORM_ID = "dbYjzV";
 const STORAGE_KEY = "bobfeedbackLastSubmit";
 const BASE_TIME = Date.UTC(2026, 11, 12, 10, 0, 0);
 const INJECTED_IDS = [
@@ -101,15 +101,15 @@ function buildSite() {
   );
 
   const script = readFileSync(path.join(REPO_ROOT, "feedback.js"), "utf8");
+  writeFileSync(path.join(siteDir, "feedback.js"), script, "utf8");
   writeFileSync(
-    path.join(siteDir, "feedback.js"),
+    path.join(siteDir, "feedback-placeholder.js"),
     script.replace(
+      'var FORM_ID = "dbYjzV";',
       'var FORM_ID = "TALLY_FORM_ID_PLACEHOLDER";',
-      `var FORM_ID = "${FORM_ID}";`,
     ),
     "utf8",
   );
-  writeFileSync(path.join(siteDir, "feedback-placeholder.js"), script, "utf8");
 
   const actionScript = `<script>
 document.getElementById("page-action").addEventListener("click", function () {

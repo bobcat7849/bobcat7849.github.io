@@ -7,9 +7,9 @@
  * FR-001…FR-008 (Ticket bobcat7849/home#1). Keine Abhängigkeiten; ein Fehler
  * in diesem Skript darf die Seite nie beeinträchtigen (alles in try/catch).
  *
- * TALLY_FORM_ID: Der Mensch legt das gemeinsame Tally-Formular an und ersetzt
- * den Platzhalter durch die echte Formular-ID. Bis dahin zeigt ein Klick die
- * FR-008-Meldung statt eines stillen Fehlers.
+ * TALLY_FORM_ID: die echte Formular-ID des gemeinsamen Tally-Formulars
+ * «Feedback und Verbesserungsvorschläge» (dbYjzV). Ist das Formular nicht
+ * erreichbar, zeigt ein Klick die FR-008-Meldung statt eines stillen Fehlers.
  *
  * Kanonische data-bob-page-Werte (QA-Testdesign, Abschnitt 1):
  *   bobcat7849 · Klima-OKR · Strommix Schweiz · AHV-Simulation ·
@@ -27,7 +27,7 @@
 (function () {
   "use strict";
 
-  var FORM_ID = "TALLY_FORM_ID_PLACEHOLDER";
+  var FORM_ID = "dbYjzV";
   var EMBED_URL = "https://tally.so/widgets/embed.js";
   var LABEL = "Feedback und Verbesserungsvorschläge";
   var STORAGE_KEY = "bobfeedbackLastSubmit";
