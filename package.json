@@ -1,0 +1,12 @@
+{
+  "name": "bobcat7849.github.io",
+  "private": true,
+  "type": "module",
+  "description": "Portal-Seite und zentrales feedback.js; Tests laufen mit Node und Playwright.",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}
