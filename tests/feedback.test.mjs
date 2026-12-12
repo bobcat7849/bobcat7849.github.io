@@ -2,7 +2,8 @@
  * TD-003…TD-009: Verhalten von feedback.js im Browser (Playwright + Chromium).
  *
  * Alle Tally-Aufrufe sind gestubbt: embed.js wird per Route beantwortet, die
- * FormLoaded/FormSubmitted-Events werden per postMessage ausgelöst. Keine
+ * FormLoaded/FormSubmitted-Events laufen als JSON-Strings von origin
+ * https://tally.so wie beim echten Widget. Keine
  * Assertion geht gegen die echte Tally-Form (das ist MV-001…MV-006).
  *
  * FORM_ID: die Tests pinnen die echte Tally-Formular-ID dbYjzV. Der
@@ -58,6 +59,26 @@ window.Tally = {
   }
 };
 `;
+
+/**
+ * Echte Tally-Widget-Nachrichten sind JSON-Strings von origin https://tally.so.
+ * Die Tests lösen sie als MessageEvent mit dieser Herkunft aus, damit der
+ * String-Pfad und eine künftige Origin-Prüfung realistisch getroffen werden.
+ */
+function dispatchTallyMessage(page, data, origin = "https://tally.so") {
+  return page.evaluate(
+    ([messageData, messageOrigin]) => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data: messageData, origin: messageOrigin }),
+      );
+    },
+    [data, origin],
+  );
+}
+
+function postTallyEvent(page, eventName, payload = {}) {
+  return dispatchTallyMessage(page, JSON.stringify({ event: eventName, payload }));
+}
 
 let browser;
 let server;
@@ -443,15 +464,15 @@ test("TD-005: Schlüssel entsteht nur bei Tally.FormSubmitted, nicht beim Öffne
     await page.click("#bob-feedback-button");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
-    await page.evaluate(() => window.postMessage({ event: "Tally.FormLoaded" }, "*"));
-    await page.evaluate(() => window.postMessage({ event: "Tally.PopupClosed" }, "*"));
+    await postTallyEvent(page, "Tally.FormLoaded");
+    await postTallyEvent(page, "Tally.PopupClosed");
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY), null);
 
     await page.click("#bob-feedback-button");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 2);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY), null);
 
-    await page.evaluate(() => window.postMessage({ event: "Tally.FormSubmitted" }, "*"));
+    await postTallyEvent(page, "Tally.FormSubmitted");
     const stored = Number(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY));
     assert.ok(stored >= BASE_TIME && stored < BASE_TIME + 10_000, String(stored));
   });
@@ -475,7 +496,7 @@ test("TD-005 Edge: localStorage wirft (Privacy-Modus) — Formular bleibt nutzba
       await page.waitForSelector("#bob-feedback-button");
       await page.click("#bob-feedback-button");
       await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
-      await page.evaluate(() => window.postMessage({ event: "Tally.FormSubmitted" }, "*"));
+      await postTallyEvent(page, "Tally.FormSubmitted");
       assert.deepEqual(pageErrors, []);
     },
   );
@@ -561,8 +582,93 @@ test("TD-007 Kontrollfall: FormLoaded bei 9,9 s verhindert den Fallback", async 
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await page.clock.fastForward(9_900);
-    await page.evaluate(() => window.postMessage({ event: "Tally.FormLoaded" }, "*"));
+    await postTallyEvent(page, "Tally.FormLoaded");
     await page.clock.fastForward(200);
+
+    assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
+    assert.deepEqual(await page.evaluate(() => window.__bobTally.close), []);
+  });
+});
+
+// Revert-Empfindlichkeit: ohne String-Parsing bliebe die echte FormLoaded-
+// Nachricht unerkannt, der 10-s-Timer liefe weiter und der Fallback käme.
+test("TD-007 Regression: echte Tally-FormLoaded-Nachricht (JSON-String) verhindert den Fallback", async () => {
+  await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
+    await page.waitForSelector("#bob-feedback-button");
+    await page.click("#bob-feedback-button");
+    await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
+
+    await postTallyEvent(page, "Tally.FormLoaded", { formId: FORM_ID });
+    await page.clock.fastForward(10_000);
+
+    assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
+    assert.deepEqual(await page.evaluate(() => window.__bobTally.close), []);
+  });
+});
+
+// Revert-Empfindlichkeit: ohne String-Parsing bliebe FormSubmitted unerkannt,
+// der Drossel-Schlüssel fehlte und der zweite Klick öffnete das Formular erneut.
+test("TD-005 Regression: echte Tally-FormSubmitted-Nachricht schreibt den Drossel-Schlüssel", async () => {
+  await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
+    await page.waitForSelector("#bob-feedback-button");
+    await page.click("#bob-feedback-button");
+    await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
+
+    await postTallyEvent(page, "Tally.FormSubmitted", { formId: FORM_ID });
+    const stored = Number(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY));
+    assert.ok(stored >= BASE_TIME && stored < BASE_TIME + 10_000, String(stored));
+
+    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-notice:not([hidden])");
+    assert.equal(await page.evaluate(() => window.__bobTally.open.length), 1);
+  });
+});
+
+// Revert-Empfindlichkeit: ohne String-Parsing bliebe PopupClosed unerkannt, der
+// 10-s-Timer liefe weiter und der Fallback käme trotz geschlossenem Popup.
+test("TD-007 Regression: echte Tally-PopupClosed-Nachricht räumt den Formular-Timer ab", async () => {
+  await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
+    await page.waitForSelector("#bob-feedback-button");
+    await page.click("#bob-feedback-button");
+    await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
+
+    await postTallyEvent(page, "Tally.PopupClosed", { formId: FORM_ID });
+    await page.clock.fastForward(10_000);
+
+    assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
+    assert.deepEqual(await page.evaluate(() => window.__bobTally.close), []);
+  });
+});
+
+// Revert-Empfindlichkeit: fehlte der try/catch um JSON.parse, liefe ein
+// iFrameSizer-String in den Fallback-Zweig und die Meldung ginge auf.
+test("TD-007 Regression: Nicht-JSON-iFrameSizer-Nachricht bricht nichts und ändert keinen Zustand", async () => {
+  await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page, pageErrors }) => {
+    await page.waitForSelector("#bob-feedback-button");
+    await page.click("#bob-feedback-button");
+    await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
+
+    await dispatchTallyMessage(page, "[iFrameSizer]message:0:8.5:10");
+    assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY), null);
+    assert.deepEqual(pageErrors, []);
+
+    await page.clock.fastForward(10_000);
+    await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
+    assert.deepEqual(await page.evaluate(() => window.__bobTally.close), [FORM_ID]);
+  });
+});
+
+// Revert-Empfindlichkeit: fiele der bisherige Objekt-Pfad weg, bliebe diese
+// defensive Form unerkannt, obwohl sie vor dem Fix die einzige war.
+test("TD-007 Regression: bisherige objektförmige Tally-Nachricht bleibt akzeptiert", async () => {
+  await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
+    await page.waitForSelector("#bob-feedback-button");
+    await page.click("#bob-feedback-button");
+    await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
+
+    await dispatchTallyMessage(page, { event: "Tally.FormLoaded" });
+    await page.clock.fastForward(10_000);
 
     assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
     assert.deepEqual(await page.evaluate(() => window.__bobTally.close), []);

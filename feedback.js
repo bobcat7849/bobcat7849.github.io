@@ -367,6 +367,14 @@
   function onMessage(event) {
     try {
       var data = event && event.data;
+      if (typeof data === "string") {
+        try {
+          data = JSON.parse(data);
+        } catch (error) {
+          // iFrameSizer- und andere Nicht-JSON-Nachrichten ignorieren.
+          return;
+        }
+      }
       if (!data || typeof data !== "object") {
         return;
       }
