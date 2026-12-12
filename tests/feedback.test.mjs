@@ -99,6 +99,10 @@ function buildSite() {
     "bund-finanzfluss/index.html",
     readFileSync(path.join(PROJECTS_ROOT, "bund-finanzfluss", "index.html"), "utf8"),
   );
+  writePage(
+    "gleichstellung-ch/index.html",
+    readFileSync(path.join(PROJECTS_ROOT, "gleichstellung-ch", "index.html"), "utf8"),
+  );
 
   const script = readFileSync(path.join(REPO_ROOT, "feedback.js"), "utf8");
   writeFileSync(path.join(siteDir, "feedback.js"), script, "utf8");
@@ -624,6 +628,66 @@ test("TD-008: @media print versteckt alle fünf injizierten Elemente, nie den Se
       "none",
     );
   });
+
+  await withFixture(
+    { url: "/gleichstellung-ch/", clockTime: BASE_TIME, tally: "fail" },
+    async ({ page }) => {
+      await page.waitForSelector("#bob-feedback-button");
+
+      await page.evaluate(
+        ([key, value]) => localStorage.setItem(key, String(value)),
+        [STORAGE_KEY, BASE_TIME - 4 * 60 * 1000],
+      );
+      await page.click("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-notice:not([hidden])");
+
+      await page.evaluate((key) => localStorage.removeItem(key), STORAGE_KEY);
+      await page.click("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
+
+      await page.emulateMedia({ media: "print" });
+
+      // Die Seite hat eigene <footer>-Elemente; feedback.js hängt den Link dort
+      // ein und erzeugt kein #bob-feedback-footer. Alle fünf Selektoren stehen
+      // dennoch im injizierten Print-Block, die vier vorhandenen Elemente
+      // müssen real verschwinden.
+      const style = await page.textContent("#bob-feedback-style");
+      const printBlock = style.slice(style.indexOf("@media print"));
+      for (const id of INJECTED_IDS) {
+        assert.ok(printBlock.includes(`#${id}`), `print block misses #${id}`);
+      }
+      assert.equal(
+        await page.evaluate(() => document.getElementById("bob-feedback-footer")),
+        null,
+        "eigene Seite hat einen <footer>, daher kein injizierter #bob-feedback-footer",
+      );
+      for (const id of INJECTED_IDS.filter((elementId) => elementId !== "bob-feedback-footer")) {
+        assert.equal(
+          await page.evaluate(
+            (elementId) => getComputedStyle(document.getElementById(elementId)).display,
+            id,
+          ),
+          "none",
+          id,
+        );
+      }
+      for (const selector of [".controls", ".counter", ".progress"]) {
+        assert.equal(
+          await page.evaluate(
+            (pageSelector) => getComputedStyle(document.querySelector(pageSelector)).display,
+            selector,
+          ),
+          "none",
+          `deck print CSS keeps ${selector} hidden`,
+        );
+      }
+      assert.notEqual(
+        await page.evaluate(() => getComputedStyle(document.querySelector("h1")).display),
+        "none",
+        "page content remains printable",
+      );
+    },
+  );
 });
 
 test("TD-009: ohne feedback.js bleiben die Seiten funktionsfähig und fehlerfrei", async () => {

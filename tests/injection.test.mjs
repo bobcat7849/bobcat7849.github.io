@@ -218,11 +218,50 @@ test(
     for (const page of PAGES) {
       const file = path.join(PROJECTS_ROOT, page.repo, page.file);
       const source = readFileSync(file, "utf8");
-      assert.equal(
-        validatePrintRules(source),
-        null,
-        `${page.repo}/${page.file}`,
-      );
+      const reason = validatePrintRules(source);
+      assert.equal(reason, null, `${page.repo}/${page.file}: ${reason}`);
     }
   },
 );
+
+test("TD-008 Gegenproben: feedback-Selektor im Print-Block ist rot, eigene UI und @page-Tiefe sind grün", () => {
+  // (a) Revert-Empfindlichkeit: fällt der Scan auf «irgendein @media print»
+  // zurück, bliebe dieser Fall grün; der Test hält den Selektor-Treffer rot.
+  const violating = [
+    "<style>",
+    "@media print {",
+    "  #bob-feedback-button { display: block !important; }",
+    "}",
+    "</style>",
+  ].join("\n");
+  assert.match(validatePrintRules(violating), /#bob-feedback-button/);
+
+  // (b) Revert-Empfindlichkeit: ohne Klammertiefe endet der Block am inneren
+  // @page-}; ein Selektor dahinter bliebe unsichtbar (zweite Probe wird rot).
+  const nestedPage = [
+    "<style>",
+    "@media print {",
+    "  @page { size: A4 landscape; }",
+    "  .controls { display: none; }",
+    "}",
+    "</style>",
+  ].join("\n");
+  assert.equal(validatePrintRules(nestedPage), null);
+
+  const nestedViolation = nestedPage.replace(
+    ".controls { display: none; }",
+    "#bob-feedback-notice { display: block !important; }",
+  );
+  assert.match(validatePrintRules(nestedViolation), /#bob-feedback-notice/);
+
+  // (c) Revert-Empfindlichkeit: die alte Pauschalregel «@media print → rot»
+  // würde diese seiten-eigene UI fälschlich verwerfen; nur feedback.js zählt.
+  const pageOwned = [
+    "<style>",
+    "@media print {",
+    "  .controls { display: none; }",
+    "}",
+    "</style>",
+  ].join("\n");
+  assert.equal(validatePrintRules(pageOwned), null);
+});

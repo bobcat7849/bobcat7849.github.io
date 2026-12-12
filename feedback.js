@@ -14,7 +14,7 @@
  * Kanonische data-bob-page-Werte (QA-Testdesign, Abschnitt 1):
  *   bobcat7849 · Klima-OKR · Strommix Schweiz · AHV-Simulation ·
  *   Steuer-Schweiz · Wirtschaft DE & CH · Wohin fliesst das Bundesgeld? ·
- *   Marktsignale · Marktsignale — Methodik
+ *   Gleichstellung CH · Marktsignale · Marktsignale — Methodik
  *
  * Entscheidungen zu den im QA-Testdesign benannten Lücken:
  * - Portal: data-bob-page="bobcat7849" (h1 und Portal-Karte der Index-Seite).
