@@ -12,6 +12,11 @@
  * Browser: Playwright startet den installierten Google Chrome (channel
  * "chrome"). Fehlt er, vorher `npx playwright install chromium` ausführen und
  * den channel-Parameter entfernen.
+ *
+ * Schwester-Repos: buildSite() liest die Live-Seiten aus den Nachbar-Repos
+ * unter PROJECTS_ROOT. Fehlen sie, bricht before() absichtlich hart ab — anders
+ * als injection.test.mjs, das den Sweep dann überspringt; diese Suite braucht
+ * die Seiten als Fixture und darf nicht still grün werden.
  */
 
 import test, { after, before } from "node:test";
@@ -218,6 +223,9 @@ async function openFixture(options = {}) {
       tallyRequests += 1;
       if (tally === "fail") {
         return route.abort("failed");
+      }
+      if (tally === "hang") {
+        return;
       }
       return route.fulfill({
         status: 200,
@@ -493,6 +501,31 @@ test("TD-006: embed.js-Ladefehler zeigt deutsche Meldung, schliessbar per Button
     assert.equal(await page.evaluate(() => document.body.dataset.clicked), "1");
     assert.deepEqual(pageErrors, []);
   });
+});
+
+test("FR-008: nie antwortendes embed.js endet nach 10 s im Fallback und der Button bleibt nutzbar", async () => {
+  await withFixture(
+    { url: "/footer.html", tally: "hang", clockTime: BASE_TIME },
+    async ({ page, pageErrors }) => {
+      await page.waitForSelector("#bob-feedback-button");
+      const firstLoad = page.waitForRequest(
+        (request) => request.url() === "https://tally.so/widgets/embed.js",
+      );
+      await page.click("#bob-feedback-button");
+      await firstLoad;
+      await page.clock.fastForward(10_000);
+      await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
+      assert.match(await page.textContent("#bob-feedback-fallback-text"), /nicht erreichbar/);
+
+      await page.click("#bob-feedback-fallback-close");
+      assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
+
+      await page.click("#bob-feedback-button");
+      await page.clock.fastForward(10_000);
+      await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
+      assert.deepEqual(pageErrors, []);
+    },
+  );
 });
 
 test("TD-007: fehlendes Tally.FormLoaded nach 10 s schliesst das Popup und zeigt die Meldung", async () => {

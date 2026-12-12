@@ -148,50 +148,54 @@
       return;
     }
     opening = true;
-
-    var now = Date.now();
-    var last = readLastSubmit();
-    if (last !== null && now >= last && now - last < THROTTLE_MS) {
-      opening = false;
-      var minutes = Math.max(1, Math.ceil((THROTTLE_MS - (now - last)) / 60000));
-      showThrottleNotice(minutes);
-      return;
-    }
-
-    if (FORM_ID === "TALLY_FORM_ID_PLACEHOLDER") {
-      opening = false;
-      if (window.console && typeof window.console.warn === "function") {
-        window.console.warn(
-          "[bob-feedback] TALLY_FORM_ID_PLACEHOLDER ist keine echte Tally-Formular-ID; " +
-            "FR-008-Meldung wird gezeigt."
-        );
-      }
-      showFallback();
-      return;
-    }
-
-    loadEmbed()
-      .then(function (Tally) {
-        try {
-          Tally.openPopup(FORM_ID, {
-            layout: "modal",
-            overlay: true,
-            width: 640,
-            hiddenFields: { seite: page, url: window.location.href },
-            autoClose: 3000
-          });
-          popupOpen = true;
-          armFormTimeout();
-        } catch (error) {
-          showFallback();
-        }
-      })
-      .catch(function () {
-        showFallback();
-      })
-      .then(function () {
+    try {
+      var now = Date.now();
+      var last = readLastSubmit();
+      if (last !== null && now >= last && now - last < THROTTLE_MS) {
         opening = false;
-      });
+        var minutes = Math.max(1, Math.ceil((THROTTLE_MS - (now - last)) / 60000));
+        showThrottleNotice(minutes);
+        return;
+      }
+
+      if (FORM_ID === "TALLY_FORM_ID_PLACEHOLDER") {
+        opening = false;
+        if (window.console && typeof window.console.warn === "function") {
+          window.console.warn(
+            "[bob-feedback] TALLY_FORM_ID_PLACEHOLDER ist keine echte Tally-Formular-ID; " +
+              "FR-008-Meldung wird gezeigt."
+          );
+        }
+        showFallback();
+        return;
+      }
+
+      loadEmbed()
+        .then(function (Tally) {
+          try {
+            Tally.openPopup(FORM_ID, {
+              layout: "modal",
+              overlay: true,
+              width: 640,
+              hiddenFields: { seite: page, url: window.location.href },
+              autoClose: 3000
+            });
+            popupOpen = true;
+            armFormTimeout();
+          } catch (error) {
+            showFallback();
+          }
+        })
+        .catch(function () {
+          showFallback();
+        })
+        .then(function () {
+          opening = false;
+        });
+    } catch (error) {
+      opening = false;
+      degradeToFallback();
+    }
   }
 
   function loadEmbed() {
@@ -202,18 +206,30 @@
       return embedPromise;
     }
     embedPromise = new Promise(function (resolve, reject) {
+      var settled = false;
+      var loadTimer = setTimeout(function () {
+        settle(reject, new Error("embed.js load timed out"));
+      }, FORM_TIMEOUT_MS);
+      function settle(callback, value) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(loadTimer);
+        callback(value);
+      }
       var script = document.createElement("script");
       script.src = EMBED_URL;
       script.async = true;
       script.onload = function () {
         if (window.Tally && typeof window.Tally.openPopup === "function") {
-          resolve(window.Tally);
+          settle(resolve, window.Tally);
         } else {
-          reject(new Error("Tally global missing after embed.js"));
+          settle(reject, new Error("Tally global missing after embed.js"));
         }
       };
       script.onerror = function () {
-        reject(new Error("embed.js failed to load"));
+        settle(reject, new Error("embed.js failed to load"));
       };
       (document.head || document.documentElement).appendChild(script);
     }).catch(function (error) {
@@ -340,27 +356,39 @@
     }
   }
 
+  function degradeToFallback() {
+    try {
+      showFallback();
+    } catch (error) {
+      /* Inert: die Seite bleibt voll funktionsfähig. */
+    }
+  }
+
   function onMessage(event) {
-    var data = event && event.data;
-    if (!data || typeof data !== "object") {
-      return;
-    }
-    if (data.event === "Tally.FormLoaded") {
-      clearTimeout(formTimer);
-      formTimer = null;
-      return;
-    }
-    if (data.event === "Tally.FormSubmitted") {
-      writeLastSubmit(Date.now());
-      popupOpen = false;
-      clearTimeout(formTimer);
-      formTimer = null;
-      return;
-    }
-    if (data.event === "Tally.PopupClosed") {
-      popupOpen = false;
-      clearTimeout(formTimer);
-      formTimer = null;
+    try {
+      var data = event && event.data;
+      if (!data || typeof data !== "object") {
+        return;
+      }
+      if (data.event === "Tally.FormLoaded") {
+        clearTimeout(formTimer);
+        formTimer = null;
+        return;
+      }
+      if (data.event === "Tally.FormSubmitted") {
+        writeLastSubmit(Date.now());
+        popupOpen = false;
+        clearTimeout(formTimer);
+        formTimer = null;
+        return;
+      }
+      if (data.event === "Tally.PopupClosed") {
+        popupOpen = false;
+        clearTimeout(formTimer);
+        formTimer = null;
+      }
+    } catch (error) {
+      degradeToFallback();
     }
   }
 
@@ -376,8 +404,12 @@
   }
 
   function onKeydown(event) {
-    if (event.key === "Escape" || event.key === "Esc") {
-      hideFallback();
+    try {
+      if (event.key === "Escape" || event.key === "Esc") {
+        hideFallback();
+      }
+    } catch (error) {
+      degradeToFallback();
     }
   }
 
