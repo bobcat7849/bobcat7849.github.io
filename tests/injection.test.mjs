@@ -1,6 +1,7 @@
 /**
- * TD-001 + TD-008 (statisch): Injektionszeilen-Sweep über alle 9 Quelldateien
- * und Nachweis, dass keine Seite eigene @media-print-Regeln mitbringt.
+ * TD-001 + TD-008 (statisch): Injektionszeilen-Sweep über alle 10 Quelldateien
+ * und Nachweis, dass seiten-eigene @media print-Blöcke keinen der fünf
+ * feedback.js-Selektoren überschreiben (eigene UI zu stylen bleibt erlaubt).
  *
  * Die Dateien liegen in den Schwester-Repos des Workspace. Der Test liest sie
  * direkt (keine Kopie als Fixture, damit er nicht still driftet); fehlen die
@@ -64,9 +65,22 @@ const PAGES = [
     file: "src/market_signals/templates/methodik.html.j2",
     label: "Marktsignale — Methodik",
   },
+  {
+    repo: "gleichstellung-ch",
+    file: "index.html",
+    label: "Gleichstellung CH",
+  },
 ];
 
 const SCRIPT_TAG = /<script\b[^>]*\bsrc="\/feedback\.js"[^>]*><\/script>/g;
+
+const FEEDBACK_PRINT_SELECTORS = [
+  "#bob-feedback-button",
+  "#bob-feedback-link",
+  "#bob-feedback-footer",
+  "#bob-feedback-fallback",
+  "#bob-feedback-notice",
+];
 
 function decodeAttribute(value) {
   return value
@@ -105,10 +119,46 @@ export function validateInjection(html, expectedLabel) {
   return null;
 }
 
+/**
+ * Returns the body of every @media print block, tracking brace depth so nested
+ * blocks such as @page do not end the match early.
+ */
+function printBlocks(html) {
+  const blocks = [];
+  const opener = /@media\s+print\b[^{]*\{/gi;
+  for (const match of html.matchAll(opener)) {
+    let depth = 1;
+    let end = match.index + match[0].length;
+    while (end < html.length && depth > 0) {
+      if (html[end] === "{") depth += 1;
+      else if (html[end] === "}") depth -= 1;
+      end += 1;
+    }
+    blocks.push(html.slice(match.index + match[0].length, depth === 0 ? end - 1 : end));
+  }
+  return blocks;
+}
+
+/**
+ * Returns null for a page whose own print CSS leaves the five injected
+ * feedback selectors alone, or a human-readable reason naming the offender.
+ * Page print blocks styling the page's own UI are allowed.
+ */
+export function validatePrintRules(html) {
+  for (const block of printBlocks(html)) {
+    for (const selector of FEEDBACK_PRINT_SELECTORS) {
+      if (block.includes(selector)) {
+        return `page print CSS targets ${selector}`;
+      }
+    }
+  }
+  return null;
+}
+
 const projectsAvailable = PAGES.every(({ repo }) => existsSync(path.join(PROJECTS_ROOT, repo)));
 
 test(
-  "TD-001: jede der 9 Quelldateien trägt genau eine feedback.js-Zeile vor </body> (FR-001, FR-004)",
+  "TD-001: jede der 10 Quelldateien trägt genau eine feedback.js-Zeile vor </body> (FR-001, FR-004)",
   { skip: !projectsAvailable && `sibling repos not found under ${PROJECTS_ROOT}` },
   () => {
     for (const page of PAGES) {
@@ -162,16 +212,16 @@ test("TD-001 Gegenproben: Duplikat, falsches Label, Position nach </body>, fehle
 });
 
 test(
-  "TD-008 statisch: keine der 9 Seiten bringt eigene @media-print-Regeln mit (FR-006)",
+  "TD-008 statisch: seiten-eigene Print-CSS lässt die feedback.js-Selektoren unangetastet (FR-006)",
   { skip: !projectsAvailable && `sibling repos not found under ${PROJECTS_ROOT}` },
   () => {
     for (const page of PAGES) {
       const file = path.join(PROJECTS_ROOT, page.repo, page.file);
       const source = readFileSync(file, "utf8");
-      assert.doesNotMatch(
-        source,
-        /@media\s+print/i,
-        `${page.repo}/${page.file}: print hiding belongs to feedback.js`,
+      assert.equal(
+        validatePrintRules(source),
+        null,
+        `${page.repo}/${page.file}`,
       );
     }
   },
