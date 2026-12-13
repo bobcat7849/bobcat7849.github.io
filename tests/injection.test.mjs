@@ -1,6 +1,6 @@
 /**
  * TD-001 + TD-008 (statisch): Injektionszeilen-Sweep über alle 10 Quelldateien
- * und Nachweis, dass seiten-eigene @media print-Blöcke keinen der fünf
+ * und Nachweis, dass seiten-eigene @media print-Blöcke keinen der vier
  * feedback.js-Selektoren überschreiben (eigene UI zu stylen bleibt erlaubt).
  *
  * Die Dateien liegen in den Schwester-Repos des Workspace. Der Test liest sie
@@ -75,7 +75,6 @@ const PAGES = [
 const SCRIPT_TAG = /<script\b[^>]*\bsrc="\/feedback\.js"[^>]*><\/script>/g;
 
 const FEEDBACK_PRINT_SELECTORS = [
-  "#bob-feedback-button",
   "#bob-feedback-link",
   "#bob-feedback-footer",
   "#bob-feedback-fallback",
@@ -140,7 +139,7 @@ function printBlocks(html) {
 }
 
 /**
- * Returns null for a page whose own print CSS leaves the five injected
+ * Returns null for a page whose own print CSS leaves the four injected
  * feedback selectors alone, or a human-readable reason naming the offender.
  * Page print blocks styling the page's own UI are allowed.
  */
@@ -230,11 +229,11 @@ test("TD-008 Gegenproben: feedback-Selektor im Print-Block ist rot, eigene UI un
   const violating = [
     "<style>",
     "@media print {",
-    "  #bob-feedback-button { display: block !important; }",
+    "  #bob-feedback-link { display: block !important; }",
     "}",
     "</style>",
   ].join("\n");
-  assert.match(validatePrintRules(violating), /#bob-feedback-button/);
+  assert.match(validatePrintRules(violating), /#bob-feedback-link/);
 
   // (b) Revert-Empfindlichkeit: ohne Klammertiefe endet der Block am inneren
   // @page-}; ein Selektor dahinter bliebe unsichtbar (zweite Probe wird rot).

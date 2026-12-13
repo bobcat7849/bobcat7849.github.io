@@ -7,6 +7,9 @@
  * FR-001…FR-008 (Ticket bobcat7849/home#1). Keine Abhängigkeiten; ein Fehler
  * in diesem Skript darf die Seite nie beeinträchtigen (alles in try/catch).
  *
+ * Einziger Einstiegspunkt ist der Link in der Fusszeile; ein schwebender
+ * Button wird nicht mehr erzeugt.
+ *
  * TALLY_FORM_ID: die echte Formular-ID des gemeinsamen Tally-Formulars
  * «Feedback und Verbesserungsvorschläge» (dbYjzV). Ist das Formular nicht
  * erreichbar, zeigt ein Klick die FR-008-Meldung statt eines stillen Fehlers.
@@ -75,18 +78,11 @@
     var style = document.createElement("style");
     style.id = "bob-feedback-style";
     style.textContent =
-      "#bob-feedback-button{position:fixed;right:1rem;bottom:1rem;z-index:2147483000;" +
-      "max-width:calc(100vw - 2rem);padding:.7rem 1rem;border:1px solid rgba(255,255,255,.6);" +
-      "border-radius:999px;background:#1f3a6e;color:#fff;cursor:pointer;text-align:left;" +
-      'font:600 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;' +
-      "box-shadow:0 4px 16px rgba(0,0,0,.35)}" +
-      "#bob-feedback-button:hover,#bob-feedback-button:focus-visible{background:#2a4f93;" +
-      "outline:3px solid #ffd166;outline-offset:2px}" +
       "#bob-feedback-link{display:inline-block;margin:.35rem 0;color:inherit;font:inherit;" +
       "text-decoration:underline;text-underline-offset:2px}" +
       "#bob-feedback-footer{padding:1rem;text-align:center;color:inherit;" +
       'font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}' +
-      "#bob-feedback-notice{position:fixed;right:1rem;bottom:4.75rem;z-index:2147483001;" +
+      "#bob-feedback-notice{position:fixed;right:1rem;bottom:1rem;z-index:2147483001;" +
       "max-width:min(24rem,calc(100vw - 2rem));padding:.8rem 1rem;border-radius:.6rem;" +
       "background:#111;color:#fff;border:1px solid rgba(255,255,255,.45);" +
       'font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;' +
@@ -104,29 +100,22 @@
       "background:#1f3a6e;color:#fff;font:inherit;cursor:pointer}" +
       "#bob-feedback-fallback button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}" +
       "@media print{" +
-      "#bob-feedback-button,#bob-feedback-link,#bob-feedback-footer," +
+      "#bob-feedback-link,#bob-feedback-footer," +
       "#bob-feedback-fallback,#bob-feedback-notice{display:none !important}}";
     (document.head || document.documentElement).appendChild(style);
   }
 
   function injectEntries() {
-    if (document.getElementById("bob-feedback-button")) {
+    if (document.getElementById("bob-feedback-link")) {
       return;
     }
-
-    var button = document.createElement("button");
-    button.id = "bob-feedback-button";
-    button.type = "button";
-    button.textContent = LABEL;
-    button.setAttribute("aria-haspopup", "dialog");
-    button.addEventListener("click", requestOpen);
-    document.body.appendChild(button);
 
     var link = document.createElement("a");
     link.id = "bob-feedback-link";
     link.href = "#";
     link.textContent = LABEL;
     link.setAttribute("role", "button");
+    link.setAttribute("aria-haspopup", "dialog");
     link.addEventListener("click", function (event) {
       event.preventDefault();
       requestOpen();

@@ -41,7 +41,6 @@ const FORM_ID = "dbYjzV";
 const STORAGE_KEY = "bobfeedbackLastSubmit";
 const BASE_TIME = Date.UTC(2026, 11, 12, 10, 0, 0);
 const INJECTED_IDS = [
-  "bob-feedback-button",
   "bob-feedback-link",
   "bob-feedback-footer",
   "bob-feedback-fallback",
@@ -290,8 +289,7 @@ async function withFixture(options, callback) {
 
 function assertEntries(page, { footerSelector = null, ownFooter = false }) {
   return (async () => {
-    await page.waitForSelector("#bob-feedback-button");
-    assert.equal(await page.textContent("#bob-feedback-button"), LABEL);
+    await page.waitForSelector("#bob-feedback-link");
     assert.equal(await page.textContent("#bob-feedback-link"), LABEL);
     if (ownFooter) {
       assert.equal(await page.locator("#bob-feedback-footer #bob-feedback-link").count(), 1);
@@ -301,20 +299,6 @@ function assertEntries(page, { footerSelector = null, ownFooter = false }) {
       assert.equal(await page.locator("#bob-feedback-footer").count(), 0);
     }
   })();
-}
-
-function relativeLuminance([r, g, b]) {
-  const channels = [r, g, b].map((value) => {
-    const channel = value / 255;
-    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function parseRgb(value) {
-  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value);
-  assert.ok(match, `unexpected colour ${value}`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
 before(async () => {
@@ -331,7 +315,7 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-test("TD-003: beide Einstiegspunkte, gleiche Bezeichnung, Footer-Form, embed.js erst nach Klick", async () => {
+test("TD-003: Footer-Link als Einstiegspunkt, Bezeichnung, Footer-Form, embed.js erst nach Klick", async () => {
   const fixtures = [
     { url: "/", label: "bobcat7849", ownFooter: true },
     { url: "/klima-okr/", label: "Klima-OKR", footerSelector: ".page-foot" },
@@ -343,27 +327,12 @@ test("TD-003: beide Einstiegspunkte, gleiche Bezeichnung, Footer-Form, embed.js 
     await withFixture({ url: fixture.url }, async ({ page, tallyRequests }) => {
       await assertEntries(page, fixture);
       assert.equal(tallyRequests(), 0, `${fixture.url}: embed.js loaded before first click`);
-      assert.equal(await page.getAttribute("#bob-feedback-button", "aria-haspopup"), "dialog");
+      assert.equal(await page.getAttribute("#bob-feedback-link", "aria-haspopup"), "dialog");
     });
   }
 });
 
-test("TD-003 Edge: Floating-Button bleibt im Dark Mode kontrastreich sichtbar", async () => {
-  await withFixture({ url: "/", colorScheme: "dark" }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    const colours = await page.evaluate(() => {
-      const style = getComputedStyle(document.getElementById("bob-feedback-button"));
-      return { background: style.backgroundColor, foreground: style.color };
-    });
-    const background = relativeLuminance(parseRgb(colours.background));
-    const foreground = relativeLuminance(parseRgb(colours.foreground));
-    const ratio =
-      (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
-    assert.ok(ratio >= 4.5, `contrast ratio ${ratio.toFixed(2)} is too low`);
-  });
-});
-
-test("TD-004: beide Einstiegspunkte öffnen dasselbe Formular mit seite/url (FR-002, FR-004, FR-005)", async () => {
+test("TD-004: Footer-Link öffnet das Formular mit seite/url (FR-002, FR-004, FR-005)", async () => {
   const fixtures = [
     { url: "/footer.html", label: "Marktsignale" },
     { url: "/", label: "bobcat7849" },
@@ -371,10 +340,10 @@ test("TD-004: beide Einstiegspunkte öffnen dasselbe Formular mit seite/url (FR-
 
   for (const fixture of fixtures) {
     await withFixture({ url: fixture.url }, async ({ page }) => {
-      await page.waitForSelector("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-link");
       const locationBefore = page.url();
 
-      await page.click("#bob-feedback-button");
+      await page.click("#bob-feedback-link");
       await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
       await page.click("#bob-feedback-link");
       await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 2);
@@ -404,8 +373,8 @@ test("TD-004 Lücke: leeres oder fehlendes data-bob-page fällt auf document.tit
 
   for (const fixture of fixtures) {
     await withFixture({ url: fixture.url }, async ({ page }) => {
-      await page.waitForSelector("#bob-feedback-button");
-      await page.click("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-link");
+      await page.click("#bob-feedback-link");
       await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
       const call = await page.evaluate(() => window.__bobTally.open[0]);
       assert.equal(call.options.hiddenFields.seite, fixture.title);
@@ -417,12 +386,12 @@ test("TD-005: Drossel sperrt unter 5 Minuten, gibt ab 5:00 frei und ignoriert Zu
   await withFixture(
     { url: "/footer.html", clockTime: BASE_TIME },
     async ({ page, tallyRequests }) => {
-      await page.waitForSelector("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-link");
       await page.evaluate(
         ([key, value]) => localStorage.setItem(key, String(value)),
         [STORAGE_KEY, BASE_TIME - 4 * 60 * 1000],
       );
-      await page.click("#bob-feedback-button");
+      await page.click("#bob-feedback-link");
       await page.waitForSelector("#bob-feedback-notice:not([hidden])");
       const notice = await page.textContent("#bob-feedback-notice");
       assert.match(notice, /\d+\s*Minuten?/i);
@@ -432,43 +401,43 @@ test("TD-005: Drossel sperrt unter 5 Minuten, gibt ab 5:00 frei und ignoriert Zu
   );
 
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
     await page.evaluate(
       ([key, value]) => localStorage.setItem(key, String(value)),
       [STORAGE_KEY, BASE_TIME - 5 * 60 * 1000],
     );
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
   });
 
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
   });
 
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
     await page.evaluate(
       ([key, value]) => localStorage.setItem(key, String(value)),
       [STORAGE_KEY, BASE_TIME + 60 * 60 * 1000],
     );
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
   });
 });
 
 test("TD-005: Schlüssel entsteht nur bei Tally.FormSubmitted, nicht beim Öffnen oder Schliessen", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await postTallyEvent(page, "Tally.FormLoaded");
     await postTallyEvent(page, "Tally.PopupClosed");
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY), null);
 
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 2);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY), null);
 
@@ -493,8 +462,8 @@ test("TD-005 Edge: localStorage wirft (Privacy-Modus) — Formular bleibt nutzba
       },
     },
     async ({ page, pageErrors }) => {
-      await page.waitForSelector("#bob-feedback-button");
-      await page.click("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-link");
+      await page.click("#bob-feedback-link");
       await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
       await postTallyEvent(page, "Tally.FormSubmitted");
       assert.deepEqual(pageErrors, []);
@@ -504,8 +473,8 @@ test("TD-005 Edge: localStorage wirft (Privacy-Modus) — Formular bleibt nutzba
 
 test("TD-006: embed.js-Ladefehler zeigt deutsche Meldung, schliessbar per Button und Esc, Seite bleibt bedienbar (FR-008)", async () => {
   await withFixture({ url: "/footer.html", tally: "fail" }, async ({ page, tallyRequests, pageErrors }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
 
     const text = await page.textContent("#bob-feedback-fallback-text");
@@ -517,7 +486,7 @@ test("TD-006: embed.js-Ladefehler zeigt deutsche Meldung, schliessbar per Button
     await page.click("#bob-feedback-fallback-close");
     assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
 
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
     await page.keyboard.press("Escape");
     assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
@@ -532,11 +501,11 @@ test("FR-008: nie antwortendes embed.js endet nach 10 s im Fallback und der Butt
   await withFixture(
     { url: "/footer.html", tally: "hang", clockTime: BASE_TIME },
     async ({ page, pageErrors }) => {
-      await page.waitForSelector("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-link");
       const firstLoad = page.waitForRequest(
         (request) => request.url() === "https://tally.so/widgets/embed.js",
       );
-      await page.click("#bob-feedback-button");
+      await page.click("#bob-feedback-link");
       await firstLoad;
       await page.clock.fastForward(10_000);
       await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
@@ -545,7 +514,7 @@ test("FR-008: nie antwortendes embed.js endet nach 10 s im Fallback und der Butt
       await page.click("#bob-feedback-fallback-close");
       assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
 
-      await page.click("#bob-feedback-button");
+      await page.click("#bob-feedback-link");
       await page.clock.fastForward(10_000);
       await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
       assert.deepEqual(pageErrors, []);
@@ -555,8 +524,8 @@ test("FR-008: nie antwortendes embed.js endet nach 10 s im Fallback und der Butt
 
 test("TD-007: fehlendes Tally.FormLoaded nach 10 s schliesst das Popup und zeigt die Meldung", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await page.clock.fastForward(10_000);
@@ -564,7 +533,7 @@ test("TD-007: fehlendes Tally.FormLoaded nach 10 s schliesst das Popup und zeigt
     assert.deepEqual(await page.evaluate(() => window.__bobTally.close), [FORM_ID]);
 
     await page.click("#bob-feedback-fallback-close");
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 2);
     assert.equal(await page.isVisible("#bob-feedback-fallback"), false);
 
@@ -577,8 +546,8 @@ test("TD-007: fehlendes Tally.FormLoaded nach 10 s schliesst das Popup und zeigt
 
 test("TD-007 Kontrollfall: FormLoaded bei 9,9 s verhindert den Fallback", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await page.clock.fastForward(9_900);
@@ -594,8 +563,8 @@ test("TD-007 Kontrollfall: FormLoaded bei 9,9 s verhindert den Fallback", async 
 // Nachricht unerkannt, der 10-s-Timer liefe weiter und der Fallback käme.
 test("TD-007 Regression: echte Tally-FormLoaded-Nachricht (JSON-String) verhindert den Fallback", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await postTallyEvent(page, "Tally.FormLoaded", { formId: FORM_ID });
@@ -610,15 +579,15 @@ test("TD-007 Regression: echte Tally-FormLoaded-Nachricht (JSON-String) verhinde
 // der Drossel-Schlüssel fehlte und der zweite Klick öffnete das Formular erneut.
 test("TD-005 Regression: echte Tally-FormSubmitted-Nachricht schreibt den Drossel-Schlüssel", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await postTallyEvent(page, "Tally.FormSubmitted", { formId: FORM_ID });
     const stored = Number(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY));
     assert.ok(stored >= BASE_TIME && stored < BASE_TIME + 10_000, String(stored));
 
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForSelector("#bob-feedback-notice:not([hidden])");
     assert.equal(await page.evaluate(() => window.__bobTally.open.length), 1);
   });
@@ -628,8 +597,8 @@ test("TD-005 Regression: echte Tally-FormSubmitted-Nachricht schreibt den Drosse
 // 10-s-Timer liefe weiter und der Fallback käme trotz geschlossenem Popup.
 test("TD-007 Regression: echte Tally-PopupClosed-Nachricht räumt den Formular-Timer ab", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await postTallyEvent(page, "Tally.PopupClosed", { formId: FORM_ID });
@@ -644,8 +613,8 @@ test("TD-007 Regression: echte Tally-PopupClosed-Nachricht räumt den Formular-T
 // iFrameSizer-String in den Fallback-Zweig und die Meldung ginge auf.
 test("TD-007 Regression: Nicht-JSON-iFrameSizer-Nachricht bricht nichts und ändert keinen Zustand", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page, pageErrors }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await dispatchTallyMessage(page, "[iFrameSizer]message:0:8.5:10");
@@ -663,8 +632,8 @@ test("TD-007 Regression: Nicht-JSON-iFrameSizer-Nachricht bricht nichts und änd
 // defensive Form unerkannt, obwohl sie vor dem Fix die einzige war.
 test("TD-007 Regression: bisherige objektförmige Tally-Nachricht bleibt akzeptiert", async () => {
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForFunction(() => window.__bobTally && window.__bobTally.open.length === 1);
 
     await dispatchTallyMessage(page, { event: "Tally.FormLoaded" });
@@ -675,9 +644,9 @@ test("TD-007 Regression: bisherige objektförmige Tally-Nachricht bleibt akzepti
   });
 });
 
-test("TD-008: @media print versteckt alle fünf injizierten Elemente, nie den Seiteninhalt (FR-006)", async () => {
+test("TD-008: @media print versteckt alle vier injizierten Elemente, nie den Seiteninhalt (FR-006)", async () => {
   await withFixture({ url: "/footer.html" }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
     const style = await page.textContent("#bob-feedback-style");
     const printBlock = style.slice(style.indexOf("@media print"));
     assert.ok(printBlock.startsWith("@media print"));
@@ -687,7 +656,7 @@ test("TD-008: @media print versteckt alle fünf injizierten Elemente, nie den Se
     assert.match(printBlock, /display:\s*none\s*!important/);
 
     await page.emulateMedia({ media: "print" });
-    for (const id of ["bob-feedback-button", "bob-feedback-link"]) {
+    for (const id of ["bob-feedback-link"]) {
       assert.equal(
         await page.evaluate(
           (elementId) => getComputedStyle(document.getElementById(elementId)).display,
@@ -708,12 +677,12 @@ test("TD-008: @media print versteckt alle fünf injizierten Elemente, nie den Se
   });
 
   await withFixture({ url: "/footer.html", clockTime: BASE_TIME }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
     await page.evaluate(
       ([key, value]) => localStorage.setItem(key, String(value)),
       [STORAGE_KEY, BASE_TIME - 4 * 60 * 1000],
     );
-    await page.click("#bob-feedback-button");
+    await page.click("#bob-feedback-link");
     await page.waitForSelector("#bob-feedback-notice:not([hidden])");
     await page.emulateMedia({ media: "print" });
     assert.equal(
@@ -723,8 +692,8 @@ test("TD-008: @media print versteckt alle fünf injizierten Elemente, nie den Se
   });
 
   await withFixture({ url: "/footer.html", tally: "fail" }, async ({ page }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
     await page.emulateMedia({ media: "print" });
     assert.equal(
@@ -738,24 +707,24 @@ test("TD-008: @media print versteckt alle fünf injizierten Elemente, nie den Se
   await withFixture(
     { url: "/gleichstellung-ch/", clockTime: BASE_TIME, tally: "fail" },
     async ({ page }) => {
-      await page.waitForSelector("#bob-feedback-button");
+      await page.waitForSelector("#bob-feedback-link");
 
       await page.evaluate(
         ([key, value]) => localStorage.setItem(key, String(value)),
         [STORAGE_KEY, BASE_TIME - 4 * 60 * 1000],
       );
-      await page.click("#bob-feedback-button");
+      await page.click("#bob-feedback-link");
       await page.waitForSelector("#bob-feedback-notice:not([hidden])");
 
       await page.evaluate((key) => localStorage.removeItem(key), STORAGE_KEY);
-      await page.click("#bob-feedback-button");
+      await page.click("#bob-feedback-link");
       await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
 
       await page.emulateMedia({ media: "print" });
 
       // Die Seite hat eigene <footer>-Elemente; feedback.js hängt den Link dort
-      // ein und erzeugt kein #bob-feedback-footer. Alle fünf Selektoren stehen
-      // dennoch im injizierten Print-Block, die vier vorhandenen Elemente
+      // ein und erzeugt kein #bob-feedback-footer. Alle vier Selektoren stehen
+      // dennoch im injizierten Print-Block, die drei vorhandenen Elemente
       // müssen real verschwinden.
       const style = await page.textContent("#bob-feedback-style");
       const printBlock = style.slice(style.indexOf("@media print"));
@@ -854,7 +823,9 @@ test("TD-009 Edge: ein Fehler mitten in der Initialisierung bricht die Seite nic
       },
     },
     async ({ page, pageErrors }) => {
-      await page.waitForSelector("#bob-feedback-button");
+      // Der Fehler trifft injectEntries() nach injectStyle(); der Stil ist da,
+      // der Link kann nicht mehr angehängt werden. Die Seite muss bedienbar bleiben.
+      await page.waitForSelector("#bob-feedback-style", { state: "attached" });
       await page.click("#page-action");
       assert.equal(await page.evaluate(() => document.body.dataset.clicked), "1");
       assert.deepEqual(pageErrors, []);
@@ -864,8 +835,8 @@ test("TD-009 Edge: ein Fehler mitten in der Initialisierung bricht die Seite nic
 
 test("FR-008: Platzhalter-FORM_ID endet sichtbar im Fallback, ohne Tally zu laden", async () => {
   await withFixture({ url: "/placeholder.html" }, async ({ page, tallyRequests, pageErrors }) => {
-    await page.waitForSelector("#bob-feedback-button");
-    await page.click("#bob-feedback-button");
+    await page.waitForSelector("#bob-feedback-link");
+    await page.click("#bob-feedback-link");
     await page.waitForSelector("#bob-feedback-fallback:not([hidden])");
     const text = await page.textContent("#bob-feedback-fallback-text");
     assert.match(text, /nicht erreichbar/);
