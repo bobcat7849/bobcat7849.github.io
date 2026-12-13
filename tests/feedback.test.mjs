@@ -771,7 +771,7 @@ test("TD-009: ohne feedback.js bleiben die Seiten funktionsfähig und fehlerfrei
       url: "/",
       check: async (page) => {
         assert.equal(await page.textContent("h1"), "bobcat7849");
-        assert.equal(await page.locator("main ul li").count(), 8);
+        assert.equal(await page.locator("main ul li").count(), 9);
       },
     },
     {
