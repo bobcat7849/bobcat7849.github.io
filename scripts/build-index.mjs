@@ -12,11 +12,16 @@
  *     keine Pages — es fällt automatisch aus dem Index.
  *
  * Neues Repo ohne Kuratiereintrag: Titel aus dem Repo-Namen abgeleitet,
- * Beschreibung aus der GitHub-Beschreibung, freie Nummer (max + 1, in
- * alphabetischer Reihenfolge vergeben). Die vergebene Nummer schreibt
- * das Skript in projects.json zurück — Nummern bleiben über Läufe
- * stabil; einmal entfernte Nummern können bei späteren neuen Repos
- * wieder vergeben werden (max + 1).
+ * Beschreibung aus der GitHub-Beschreibung, freie Altersnummer (max + 1,
+ * in alphabetischer Reihenfolge vergeben). Die vergebene Nummer schreibt
+ * das Skript in projects.json zurück.
+ *
+ * Nummerierung: die Nummer in projects.json ist der Stabilitäts- und
+ * Altersschlüssel (auch für aktuell private Repos — ein Rückkehrer landet
+ * wieder an seiner ursprünglichen Position). Angezeigt wird jedes Mal neu
+ * komprimiert: sichtbare Einträge nach Altersschlüssel sortiert, das
+ * älteste erhält 1, das neueste N — Lücken durch Entfernen schliessen
+ * sich automatisch bei jedem Lauf.
  *
  * „Stand" ist das Datum des letzten GitHub-Pages-Deployments
  * (pages_build_at, vom Workflow aus der Deployments-API), Rückfallebene
@@ -89,19 +94,21 @@ export function buildEntries(projectsJson, repos) {
     known.set(repo.name, entry);
   }
 
-  const entries = [...known.values()]
+  const visible = [...known.values()]
     .filter((project) => candidates.some((repo) => repo.name === project.repo))
-    .map((project) => {
-      const repo = candidates.find((candidate) => candidate.name === project.repo);
-      return {
-        repo: project.repo,
-        num: project.num,
-        title: project.title ?? humanizeRepo(project.repo),
-        desc: project.desc ?? null,
-        stand: formatDate(repo.pages_build_at) || formatDate(repo.pushed_at),
-      };
-    })
     .sort((a, b) => b.num - a.num);
+
+  const entries = visible.map((project, index) => {
+    const repo = candidates.find((candidate) => candidate.name === project.repo);
+    return {
+      repo: project.repo,
+      // Komprimierte Anzeige: ältester sichtbarer Eintrag = 1.
+      num: visible.length - index,
+      title: project.title ?? humanizeRepo(project.repo),
+      desc: project.desc ?? null,
+      stand: formatDate(repo.pages_build_at) || formatDate(repo.pushed_at),
+    };
+  });
 
   const persisted = [...known.values()].sort((a, b) => a.num - b.num);
   return { entries, projects: persisted };

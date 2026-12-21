@@ -6,16 +6,19 @@
  *  - TR-001: Repo fehlt in repos.json (privat / ohne Pages) → kein Eintrag.
  *  - TR-002: neues Repo in repos.json → automatisch aufgenommen, Fallback
  *    Titel/Beschreibung, freie Nummer (max + 1).
- *  - TR-003: Nummern bleiben über Läufe stabil, Lücken werden nicht neu
- *    vergeben; Entfernen nummeriert nicht um.
+ *  - TR-003: Altersreihenfolge bleibt stabil; die Anzeige wird auf 1..N
+ *    komprimiert (Lücken schliessen sich).
+ *  - TR-010: Entfernen verschiebt die Anzeige-Nummern lückenlos.
+ *  - TR-011: Rückkehr aus privat reiht sich an der Altersposition ein.
  *  - TR-004: „Stand" aus pages_build_at, Rückfallebene pushed_at; ohne
  *    beide Datumswerte erscheint keine Datumzeile.
  *  - TR-005: Titel/Beschreibung werden HTML-escapet.
  *  - TR-006: das Portal-Repo selbst wird nie als Eintrag gerendert.
  *  - TR-007: Rendering: nummeriert absteigend, Feedback-Script-Tag bleibt
  *    erhalten. Revert-Empfindlichkeit: fehlt die Filterung (TR-001),
- *    erscheint ein privates Repo; fehlt die Rückfallnummer (TR-002),
- *    bleibt ein neues Repo unnummeriert.
+ *    erscheint ein privates Repo; geht die Rückfallnummer (TR-002)
+ *    verloren, sortiert ein neues Repo falsch und verliert die stabile
+ *    Altersposition.
  *  - TR-008: ungültiges pages_build_at fällt auf pushed_at zurück.
  *  - TR-009: CLI-Schnittstelle schreibt beide Dateien (main-Abdeckung).
  */
@@ -63,21 +66,51 @@ test("TR-002: neues Repo wird aufgenommen — Fallback-Titel, Beschreibung, näc
   ];
   const { entries, projects } = buildEntries(fixtureProjects(), repos);
   const added = entries.find((entry) => entry.repo === "neues-projekt");
-  assert.equal(added.num, 6);
+  assert.equal(added.num, 2); // Anzeige komprimiert: ältester sichtbarer = 1
   assert.equal(added.title, "Neues Projekt");
   assert.equal(added.desc, "Neue Beschreibung");
   assert.equal(added.stand, "21.12.2026");
-  // Nummer wird zurückgeschrieben.
+  // Altersnummer wird zurückgeschrieben.
   assert.equal(projects.find((project) => project.repo === "neues-projekt")?.num, 6);
 });
 
-test("TR-003: Nummern bleiben stabil — Lücke (6 fehlt) wird nie neu vergeben", () => {
+test("TR-003: Altersreihenfolge bleibt stabil, Anzeige wird komprimiert (Lücke schliesst sich)", () => {
   const repos = [repo("ahv-simulation"), repo("wirtschaft-de-ch")];
   const { entries } = buildEntries(fixtureProjects(), repos);
   assert.deepEqual(
     entries.map((entry) => [entry.repo, entry.num]),
-    [["wirtschaft-de-ch", 5], ["ahv-simulation", 1]],
+    [["wirtschaft-de-ch", 2], ["ahv-simulation", 1]],
   );
+});
+
+test("TR-010: Entfernen verschiebt die Anzeige — Nummern laufen lückenlos", () => {
+  const repos = [repo("ahv-simulation"), repo("abstimmungen-ch")];
+  const { entries } = buildEntries(
+    fixtureProjects([{ repo: "abstimmungen-ch", num: 9, title: "Abstimmungen", desc: "d" }]),
+    repos,
+  );
+  assert.deepEqual(
+    entries.map((entry) => [entry.repo, entry.num]),
+    [["abstimmungen-ch", 2], ["ahv-simulation", 1]],
+  );
+});
+
+test("TR-011: Rückkehr aus privat — Eintrag erscheint wieder an seiner Altersposition", () => {
+  // Lauf 1: abstimmungen-ch ist neu (Altersnummer 6), wirtschaft-de-ch privat.
+  const repos1 = [repo("ahv-simulation"), repo("abstimmungen-ch")];
+  const first = buildEntries(fixtureProjects(), repos1);
+  assert.ok(!first.entries.some((entry) => entry.repo === "wirtschaft-de-ch"));
+  assert.deepEqual(first.entries.map((entry) => [entry.repo, entry.num]),
+    [["abstimmungen-ch", 2], ["ahv-simulation", 1]]);
+  // Lauf 2: wirtschaft-de-ch (Altersnummer 5) kehrt zurück und rutscht
+  // zwischen ahv-simulation (1) und abstimmungen-ch (6) — alte Position.
+  const repos2 = [repo("ahv-simulation"), repo("wirtschaft-de-ch"), repo("abstimmungen-ch")];
+  const returning = buildEntries({ projects: first.projects }, repos2);
+  assert.deepEqual(
+    returning.entries.map((entry) => [entry.repo, entry.num]),
+    [["abstimmungen-ch", 3], ["wirtschaft-de-ch", 2], ["ahv-simulation", 1]],
+  );
+  assert.equal(returning.entries[1].title, "Wirtschaft DE & CH");
 });
 
 test("TR-004: Stand aus pages_build_at, Fallback pushed_at, ohne Datum keine Zeile", () => {
@@ -117,7 +150,7 @@ test("TR-009: CLI schreibt index.html und schreibt die Nummer in projects.json z
   );
   const html = readFileSync(outPath, "utf8");
   assert.ok(html.includes("Neues Projekt"));
-  assert.ok(html.includes("<span class=\"num\">6</span>"));
+  assert.ok(html.includes("<span class=\"num\">2</span>"));
   const persisted = JSON.parse(readFileSync(projectsPath, "utf8"));
   assert.equal(persisted.projects.find((project) => project.repo === "neues-projekt")?.num, 6);
 });
