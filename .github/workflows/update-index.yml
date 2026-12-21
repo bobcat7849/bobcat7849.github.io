@@ -1,0 +1,62 @@
+name: update-index
+
+# Fragt täglich die öffentlichen Repos mit aktivierten Pages ab und
+# rendert index.html neu. Private Repos liefert die Abfrage nicht —
+# sie fallen automatisch aus dem Index, bei Rückkehr wieder hinein.
+# „Stand" kommt aus dem letzten Pages-Build je Repo.
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-index
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Öffentliche Repos mit Pages abfragen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'users/bobcat7849/repos?per_page=100' --paginate \
+            | jq -s '[.[].[] | select(.has_pages and .visibility == "public") |
+                   {name, description, pushed_at}]' > repos_list.json
+          echo '[]' > pages_builds.json
+          jq -c '.[] | select(.name != "bobcat7849.github.io")' repos_list.json | while read -r repo; do
+            name=$(jq -r '.name' <<<"$repo")
+            build_at=$(gh api "repos/bobcat7849/$name/deployments?environment=github-pages&per_page=1" \
+              --jq '.[0].created_at // empty' || true)
+            jq --arg name "$name" --arg at "$build_at" \
+              '. += [{name: $name, build_at: $at}]' \
+              pages_builds.json > pages_builds.tmp
+            mv pages_builds.tmp pages_builds.json
+          done
+          jq -n --slurpfile repos repos_list.json --slurpfile builds pages_builds.json \
+            '[$repos[0][] as $r | {name: $r.name, description: $r.description,
+              pushed_at: $r.pushed_at,
+              pages_build_at: ([ $builds[0][] | select(.name == $r.name) | .build_at ][0] // "")}]' \
+            > repos.json
+          rm -f repos_list.json pages_builds.json
+
+      - name: Index rendern
+        run: node scripts/build-index.mjs projects.json repos.json index.html
+
+      - name: Committen, wenn geändert
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain -- index.html projects.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html projects.json
+            git commit -m "Index automatisch aktualisiert"
+            git push
+          fi
