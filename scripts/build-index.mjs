@@ -1,7 +1,7 @@
 /**
  * build-index.mjs rendert das Portal-index.html aus zwei Eingaben:
  *
- *  1. projects.json — kuratierte Metadaten (num, title, desc) je Repo.
+ *  1. projects.json — kuratierte Metadaten (title, desc) je Repo.
  *     Einträge für aktuell unsichtbare (private) Repos bleiben stehen,
  *     damit ein Repo bei Rückkehr wieder mit gleichem Text erscheint.
  *     Bei kuratierten Einträgen ohne desc wird fehlende Beschreibung
@@ -12,16 +12,13 @@
  *     keine Pages — es fällt automatisch aus dem Index.
  *
  * Neues Repo ohne Kuratiereintrag: Titel aus dem Repo-Namen abgeleitet,
- * Beschreibung aus der GitHub-Beschreibung, freie Altersnummer (max + 1,
- * in alphabetischer Reihenfolge vergeben). Die vergebene Nummer schreibt
- * das Skript in projects.json zurück.
+ * Beschreibung aus der GitHub-Beschreibung.
  *
- * Nummerierung: die Nummer in projects.json ist der Stabilitäts- und
- * Altersschlüssel (auch für aktuell private Repos — ein Rückkehrer landet
- * wieder an seiner ursprünglichen Position). Angezeigt wird jedes Mal neu
- * komprimiert: sichtbare Einträge nach Altersschlüssel sortiert, das
- * älteste erhält 1, das neueste N — Lücken durch Entfernen schliessen
- * sich automatisch bei jedem Lauf.
+ * Sortierung und Nummerierung: ausschliesslich nach dem letzten
+ * Änderungsdatum (letzte Pages-Deployments, Rückfallebene pushed_at),
+ * neueste zuerst; bei gleichem Zeitstempel alphabetisch. Die Nummer ist
+ * reine Position: neueste = N (oben), älteste = 1 — sie wird bei jedem
+ * Lauf neu vergeben und steht nicht in projects.json.
  *
  * „Stand" ist das Datum des letzten GitHub-Pages-Deployments
  * (pages_build_at, vom Workflow aus der Deployments-API), Rückfallebene
@@ -63,19 +60,31 @@ function escapeText(value) {
 }
 
 /**
- * @param {{projects: Array<{repo: string, num: number, title?: string, desc?: string}>}} projectsJson
+ * Resolves the last-change timestamp of a repo: pages_build_at first
+ * (Deployments-API), fallback pushed_at; an invalid value (e.g. a 404
+ * body) is ignored. Returns { ts, iso } — ts as numeric sort key
+ * (-Infinity when no valid date), iso for formatting.
+ */
+function resolveStand(repo) {
+  for (const value of [repo.pages_build_at, repo.pushed_at]) {
+    const ts = Date.parse(value ?? "");
+    if (!Number.isNaN(ts)) return { ts, iso: new Date(ts).toISOString() };
+  }
+  return { ts: -Infinity, iso: null };
+}
+
+/**
+ * @param {{projects: Array<{repo: string, title?: string, desc?: string}>}} projectsJson
  * @param {Array<{name: string, description?: string|null, pushed_at?: string, pages_build_at?: string}>} repos
- * @returns {{entries: Array, projects: Array}} entries (nummeriert, absteigend)
- *   und der zurückgeschriebene projects-Stand (aufsteigend sortiert).
+ * @returns {{entries: Array, projects: Array}} entries (nach letztem
+ *   Änderungsdatum absteigend, nummeriert N..1) und der zurückgeschriebene
+ *   projects-Stand (alphabetisch, ohne Nummern).
  */
 export function buildEntries(projectsJson, repos) {
   const projects = [...(projectsJson.projects ?? [])];
   const known = new Map(projects.map((project) => [project.repo, project]));
-  let nextNum = Math.max(0, ...projects.map((project) => project.num ?? 0));
 
-  const candidates = [...repos]
-    .filter((repo) => repo.name !== PORTAL_REPO)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const candidates = [...repos].filter((repo) => repo.name !== PORTAL_REPO);
 
   for (const repo of candidates) {
     const curated = known.get(repo.name);
@@ -83,10 +92,8 @@ export function buildEntries(projectsJson, repos) {
       curated.desc = curated.desc ?? repo.description ?? null;
       continue;
     }
-    nextNum += 1;
     const entry = {
       repo: repo.name,
-      num: nextNum,
       title: humanizeRepo(repo.name),
       desc: repo.description ?? null,
     };
@@ -94,23 +101,34 @@ export function buildEntries(projectsJson, repos) {
     known.set(repo.name, entry);
   }
 
-  const visible = [...known.values()]
+  const entries = [...known.values()]
     .filter((project) => candidates.some((repo) => repo.name === project.repo))
-    .sort((a, b) => b.num - a.num);
+    .map((project) => {
+      const repo = candidates.find((candidate) => candidate.name === project.repo);
+      const stand = resolveStand(repo);
+      return {
+        repo: project.repo,
+        title: project.title ?? humanizeRepo(project.repo),
+        desc: project.desc ?? null,
+        ts: stand.ts,
+        stand: formatDate(stand.iso),
+      };
+    })
+    .sort((a, b) => b.ts - a.ts || a.repo.localeCompare(b.repo));
 
-  const entries = visible.map((project, index) => {
-    const repo = candidates.find((candidate) => candidate.name === project.repo);
-    return {
-      repo: project.repo,
-      // Komprimierte Anzeige: ältester sichtbarer Eintrag = 1.
-      num: visible.length - index,
-      title: project.title ?? humanizeRepo(project.repo),
-      desc: project.desc ?? null,
-      stand: formatDate(repo.pages_build_at) || formatDate(repo.pushed_at),
-    };
+  // Neueste Änderung oben mit der höchsten Nummer.
+  entries.forEach((entry, index) => {
+    entry.num = entries.length - index;
   });
 
-  const persisted = [...known.values()].sort((a, b) => a.num - b.num);
+  // Writeback normalisiert: nur repo/title/desc, keine Nummern.
+  const persisted = [...known.values()]
+    .map((project) => ({
+      repo: project.repo,
+      title: project.title ?? humanizeRepo(project.repo),
+      desc: project.desc ?? null,
+    }))
+    .sort((a, b) => a.repo.localeCompare(b.repo));
   return { entries, projects: persisted };
 }
 
